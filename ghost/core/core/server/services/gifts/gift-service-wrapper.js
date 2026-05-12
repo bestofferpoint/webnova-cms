@@ -4,15 +4,9 @@
  */
 
 /**
- * @typedef {object} SchedulerIntegration
- * @prop {Array<{id: string; secret: string}>} api_keys
- */
-
-/**
  * @typedef {object} InitOptions
  * @prop {string} [apiUrl]
  * @prop {SchedulerAdapter} [schedulerAdapter]
- * @prop {SchedulerIntegration} [schedulerIntegration]
  */
 
 class GiftServiceWrapper {
@@ -52,6 +46,7 @@ class GiftServiceWrapper {
         const {blogIcon} = require('../../../server/lib/image');
         const {getSignedAdminToken} = require('../../adapters/scheduling/utils');
         const {t} = require('../i18n');
+        const internalKeys = require('../internal-keys');
 
         const repository = new GiftBookshelfRepository({
             GiftModel
@@ -77,7 +72,7 @@ class GiftServiceWrapper {
                 return staffService.api.emails;
             },
             schedulerAdapter: options.schedulerAdapter ?? null,
-            schedulerIntegration: options.schedulerIntegration ?? null,
+            getSchedulerKey: () => internalKeys.get('ghost-scheduler'),
             getSignedAdminToken,
             urlJoin: urlUtils.urlJoin.bind(urlUtils),
             apiUrl: options.apiUrl ?? null
