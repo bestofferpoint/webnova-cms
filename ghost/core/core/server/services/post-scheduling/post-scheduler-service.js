@@ -9,19 +9,24 @@ const SCHEDULED_RESOURCES = ['post', 'page'];
 
 /**
  * Build the scheduler adapter's job spec for a single scheduled resource.
+ * When `key` is omitted the current scheduler key is fetched from the
+ * internal-keys cache; pass an explicit `key` to sign with a specific
+ * secret (used during rotation to reconstruct URLs signed under the
+ * pre-rotation key so they can be unscheduled).
  *
  * @param {object} options
  * @param {string} options.apiUrl
  * @param {string} options.resourceType  - 'post' | 'page'
  * @param {object} options.model         - Bookshelf model with .get / .previous
+ * @param {import('../internal-keys').InternalApiKey} [options.key] - override signing key
  * @param {string} [event]               - 'unscheduled' to read previous published_at
  * @returns {Promise<{time: number, url: string, extra: {httpMethod: string, oldTime: number | null}}>}
  */
-async function buildJob({apiUrl, resourceType, model}, event = '') {
+async function buildJob({apiUrl, resourceType, model, key}, event = '') {
     const resource = `${resourceType}s`;
     const publishedAt = (event === 'unscheduled') ? model.previous('published_at') : model.get('published_at');
-    const key = await internalKeys.get('ghost-scheduler');
-    const signedAdminToken = getSignedAdminToken({publishedAt, apiUrl, key});
+    const signingKey = key ?? await internalKeys.get('ghost-scheduler');
+    const signedAdminToken = getSignedAdminToken({publishedAt, apiUrl, key: signingKey});
     const url = `${urlUtils.urlJoin(apiUrl, 'schedules', resource, model.get('id'))}/?token=${signedAdminToken}`;
 
     return {

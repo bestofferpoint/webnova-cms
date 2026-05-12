@@ -71,6 +71,10 @@ const features: Feature[] = [{
     title: 'Comments Threads',
     description: 'Enable deeper threading view in Comments-UI',
     flag: 'commentsThreads'
+}, {
+    title: 'Danger Zone — Reset all authentication',
+    description: 'Adds a button to Settings → Advanced → Danger Zone that rotates every API key, locks every user, and destroys every session in one action',
+    flag: 'dangerZoneResetAuth'
 }];
 
 const AlphaFeatures: React.FC = () => {
