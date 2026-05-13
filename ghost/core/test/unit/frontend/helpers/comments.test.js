@@ -7,20 +7,15 @@ const {mockManager} = require('../../../utils/e2e-framework');
 const comments = require('../../../../core/frontend/helpers/comments');
 const proxy = require('../../../../core/frontend/services/proxy');
 const {settingsCache} = proxy;
+const models = require('../../../../core/server/models');
+const internalKeys = require('../../../../core/server/services/internal-keys');
 
 describe('{{comments}} helper', function () {
-    let keyStub;
     let settingsCacheGetStub;
 
-    before(function () {
-        keyStub = sinon.stub().resolves('xyz');
-        const dataService = {
-            getFrontendKey: keyStub
-        };
-        proxy.init({dataService});
-    });
-
     beforeEach(function () {
+        internalKeys.invalidateAll();
+        sinon.stub(models.Integration, 'getApiKeyBySlug').resolves({id: 'k', secret: 'xyz'});
         mockManager.mockMail();
         settingsCacheGetStub = sinon.stub(settingsCache, 'get');
         configUtils.set('comments:version', 'test.version');

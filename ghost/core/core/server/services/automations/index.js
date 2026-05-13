@@ -2,6 +2,7 @@
 const urlUtils = require('../../../shared/url-utils');
 const {oneAtATime} = require('../../../shared/one-at-a-time');
 const {getSignedAdminToken} = require('../../adapters/scheduling/utils');
+const internalKeys = require('../internal-keys');
 const StartAutomationsPollEvent = require('./events/start-automations-poll-event');
 const {poll} = require('./poll');
 const memberWelcomeEmailService = require('../member-welcome-emails/service');
@@ -19,15 +20,6 @@ const memberWelcomeEmailService = require('../member-welcome-emails/service');
  * }) => void} schedule
  */
 
-/**
- * @internal
- * @typedef {object} SchedulerIntegration
- * @prop {Array<{
- *     id: string;
- *     secret: string;
- * }>} api_keys
- */
-
 class AutomationsService {
     #initialized = false;
 
@@ -36,10 +28,9 @@ class AutomationsService {
      * @param {Pick<DomainEvents, 'dispatch' | 'subscribe'>} options.domainEvents
      * @param {string} options.apiUrl
      * @param {SchedulerAdapter} options.schedulerAdapter
-     * @param {SchedulerIntegration} options.schedulerIntegration
      * @returns {void}
      */
-    init({domainEvents, apiUrl, schedulerAdapter, schedulerIntegration}) {
+    init({domainEvents, apiUrl, schedulerAdapter}) {
         if (this.#initialized) {
             return;
         }
@@ -51,11 +42,12 @@ class AutomationsService {
         /**
          * @param {Readonly<Date>} date
          */
-        const enqueuePollAt = (date) => {
+        const enqueuePollAt = async (date) => {
+            const key = await internalKeys.get('ghost-scheduler');
             const signedAdminToken = getSignedAdminToken({
                 publishedAt: date.toISOString(),
                 apiUrl,
-                integration: schedulerIntegration
+                key
             });
             const url = new URL(urlUtils.urlJoin(apiUrl, 'automations', 'poll'));
             url.searchParams.set('token', signedAdminToken);

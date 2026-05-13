@@ -1,7 +1,8 @@
 const _ = require('lodash');
 const limitService = require('../services/limits');
 const ghostBookshelf = require('./base');
-const {NoPermissionError} = require('@tryghost/errors');
+const errors = require('@tryghost/errors');
+const {NoPermissionError} = errors;
 
 const Integration = ghostBookshelf.Model.extend({
     tableName: 'integrations',
@@ -98,12 +99,31 @@ const Integration = ghostBookshelf.Model.extend({
         }
     },
 
-    async getInternalFrontendKey(options) {
-        options = options || {};
-
-        options.withRelated = ['api_keys'];
-
-        return this.findOne({slug: 'ghost-internal-frontend'}, options);
+    /**
+     * Returns the first API key for the integration identified by `slug` as
+     * a flat `InternalApiKey` DTO.
+     *
+     * Throws NotFoundError if the integration or its key is missing —
+     * internal integrations are seeded by fixtures and their absence
+     * indicates broken install state.
+     *
+     * @param {string} slug
+     * @param {Object} [options]
+     * @returns {Promise<import('../services/internal-keys').InternalApiKey>}
+     */
+    async getApiKeyBySlug(slug, options = {}) {
+        const integration = await this.findOne(
+            {slug},
+            Object.assign({}, options, {withRelated: ['api_keys']})
+        );
+        if (!integration) {
+            throw new errors.NotFoundError({message: `Integration "${slug}" not found.`});
+        }
+        const apiKey = integration.related('api_keys').first();
+        if (!apiKey) {
+            throw new errors.NotFoundError({message: `Integration "${slug}" has no API key.`});
+        }
+        return {id: apiKey.get('id'), secret: apiKey.get('secret')};
     }
 });
 

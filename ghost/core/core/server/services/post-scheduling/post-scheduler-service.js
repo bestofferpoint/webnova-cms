@@ -3,73 +3,77 @@ const errors = require('@tryghost/errors');
 
 const urlUtils = require('../../../shared/url-utils');
 const {getSignedAdminToken} = require('../../adapters/scheduling/utils');
+const internalKeys = require('../internal-keys');
 
+const SCHEDULED_RESOURCES = ['post', 'page'];
+
+/**
+ * Build the scheduler adapter's job spec for a single scheduled resource.
+ *
+ * @param {object} options
+ * @param {string} options.apiUrl
+ * @param {string} options.resourceType  - 'post' | 'page'
+ * @param {object} options.model         - Bookshelf model with .get / .previous
+ * @param {string} [event]               - 'unscheduled' to read previous published_at
+ * @returns {Promise<{time: number, url: string, extra: {httpMethod: string, oldTime: number | null}}>}
+ */
+async function buildJob({apiUrl, resourceType, model}, event = '') {
+    const resource = `${resourceType}s`;
+    const publishedAt = (event === 'unscheduled') ? model.previous('published_at') : model.get('published_at');
+    const key = await internalKeys.get('ghost-scheduler');
+    const signedAdminToken = getSignedAdminToken({publishedAt, apiUrl, key});
+    const url = `${urlUtils.urlJoin(apiUrl, 'schedules', resource, model.get('id'))}/?token=${signedAdminToken}`;
+
+    return {
+        // The scheduler expects a unix timestamp.
+        time: moment(publishedAt).valueOf(),
+        url,
+        extra: {
+            httpMethod: 'PUT',
+            oldTime: model.previous('published_at') ? moment(model.previous('published_at')).valueOf() : null
+        }
+    };
+}
+
+/**
+ * Wires the scheduling adapter to event-driven post/page scheduling. The
+ * constructor is synchronous; `preScheduled` job specs must be resolved by
+ * the caller and passed in.
+ */
 class PostSchedulerService {
-    constructor({apiUrl, integration, adapter, scheduledResources, events} = {}) {
+    constructor({apiUrl, adapter, events, preScheduled = []} = {}) {
         if (!apiUrl) {
             throw new errors.IncorrectUsageError({message: 'post-scheduling: no apiUrl was provided'});
         }
 
-        if (Object.keys(scheduledResources).length) {
-            // Reschedules all scheduled resources on boot
-            // NOTE: We are using reschedule, because custom scheduling adapter could use a database, which needs to be updated
-            // and not an in-process implementation!
-            Object.keys(scheduledResources).forEach((resourceType) => {
-                scheduledResources[resourceType].forEach((model) => {
-                    adapter.unschedule(this.normalize({model, apiUrl, integration, resourceType}, 'unscheduled'), {bootstrap: true});
-                    adapter.schedule(this.normalize({model, apiUrl, integration, resourceType}));
-                });
-            });
+        for (const item of preScheduled) {
+            adapter.unschedule(item.unscheduleJob, {bootstrap: true});
+            adapter.schedule(item.scheduleJob);
         }
 
         adapter.run();
 
-        const SCHEDULED_RESOURCES = ['post', 'page'];
-        SCHEDULED_RESOURCES.forEach((resource) => {
-            events.on(`${resource}.scheduled`, (model) => {
-                adapter.schedule(this.normalize({model, apiUrl, integration, resourceType: resource}));
+        for (const resource of SCHEDULED_RESOURCES) {
+            events.on(`${resource}.scheduled`, async (model) => {
+                adapter.schedule(await buildJob({apiUrl, resourceType: resource, model}));
             });
 
-            /** We want to do reschedule as (unschedule + schedule) due to how token(+url) is generated
-             * We want to first remove existing schedule by generating a matching token(+url)
-             * followed by generating a new token(+url) for the new schedule
-            */
-            events.on(`${resource}.rescheduled`, (model) => {
-                adapter.unschedule(this.normalize({model, apiUrl, integration, resourceType: resource}, 'unscheduled'));
-                adapter.schedule(this.normalize({model, apiUrl, integration, resourceType: resource}));
+            /**
+             * Reschedule = unschedule (with token matching the old schedule) + schedule (with a fresh token).
+             * The adapter keys items by URL, so the unschedule token must reproduce the original URL.
+             */
+            events.on(`${resource}.rescheduled`, async (model) => {
+                adapter.unschedule(await buildJob({apiUrl, resourceType: resource, model}, 'unscheduled'));
+                adapter.schedule(await buildJob({apiUrl, resourceType: resource, model}));
             });
 
-            events.on(`${resource}.unscheduled`, (model) => {
-                adapter.unschedule(this.normalize({model, apiUrl, integration, resourceType: resource}, 'unscheduled'));
+            events.on(`${resource}.unscheduled`, async (model) => {
+                adapter.unschedule(await buildJob({apiUrl, resourceType: resource, model}, 'unscheduled'));
             });
-        });
-    }
-
-    /**
-     * @description Normalize model data into scheduler notation.
-     * @param {Object} options
-     * @return {Object}
-     */
-    normalize({model, apiUrl, resourceType, integration}, event = '') {
-        const resource = `${resourceType}s`;
-        const publishedAt = (event === 'unscheduled') ? model.previous('published_at') : model.get('published_at');
-        const signedAdminToken = getSignedAdminToken({
-            publishedAt,
-            apiUrl,
-            integration
-        });
-        let url = `${urlUtils.urlJoin(apiUrl, 'schedules', resource, model.get('id'))}/?token=${signedAdminToken}`;
-
-        return {
-            // NOTE: The scheduler expects a unix timestamp.
-            time: moment(publishedAt).valueOf(),
-            url: url,
-            extra: {
-                httpMethod: 'PUT',
-                oldTime: model.previous('published_at') ? moment(model.previous('published_at')).valueOf() : null
-            }
-        };
+        }
     }
 }
 
 module.exports = PostSchedulerService;
+module.exports.buildJob = buildJob;
+module.exports.SCHEDULED_RESOURCES = SCHEDULED_RESOURCES;

@@ -1,5 +1,6 @@
 const events = require('../../lib/common/events');
 const PostSchedulerService = require('./post-scheduler-service');
+const {buildJob, SCHEDULED_RESOURCES} = PostSchedulerService;
 const {sequence} = require('@tryghost/promise');
 
 /**
@@ -8,9 +9,7 @@ const {sequence} = require('@tryghost/promise');
  */
 const loadScheduledResources = async function () {
     const api = require('../../api').endpoints;
-    const SCHEDULED_RESOURCES = ['post', 'page'];
 
-    // Fetches all scheduled resources(posts/pages) with default API
     const results = await sequence(SCHEDULED_RESOURCES.map(resourceType => async () => {
         const result = await api.schedules.getScheduled.query({
             options: {
@@ -28,21 +27,31 @@ const loadScheduledResources = async function () {
     }, {});
 };
 
-const init = async ({adapter, apiUrl, integration}) => {
-    let scheduledResources;
-
-    if (!adapter.rescheduleOnBoot) {
-        scheduledResources = {};
-    } else {
-        scheduledResources = await loadScheduledResources();
+/**
+ * Pre-build the unschedule + schedule job specs for every resource currently
+ * marked as scheduled in the DB.
+ */
+const resolvePreScheduled = async function (apiUrl) {
+    const scheduled = await loadScheduledResources();
+    const preScheduled = [];
+    for (const resourceType of Object.keys(scheduled)) {
+        for (const model of scheduled[resourceType]) {
+            preScheduled.push({
+                unscheduleJob: await buildJob({apiUrl, resourceType, model}, 'unscheduled'),
+                scheduleJob: await buildJob({apiUrl, resourceType, model})
+            });
+        }
     }
+    return preScheduled;
+};
 
+const init = async ({adapter, apiUrl}) => {
+    const preScheduled = adapter.rescheduleOnBoot ? await resolvePreScheduled(apiUrl) : [];
     return new PostSchedulerService({
         apiUrl,
-        integration,
         adapter,
-        scheduledResources,
-        events
+        events,
+        preScheduled
     });
 };
 

@@ -62,7 +62,7 @@ describe('Unit: models/integration', function () {
         });
     });
 
-    describe('getInternalFrontendKey', function () {
+    describe('getApiKeyBySlug', function () {
         const mockDb = require('mock-knex');
         let tracker;
 
@@ -75,20 +75,17 @@ describe('Unit: models/integration', function () {
             mockDb.unmock(knex);
         });
 
-        it('generates correct query', function () {
-            const queries = [];
+        it('throws NotFoundError when the integration does not exist', async function () {
             tracker.install();
-
             tracker.on('query', (query) => {
-                queries.push(query);
                 query.response([]);
             });
 
-            return models.Integration.getInternalFrontendKey().then(() => {
-                assert.equal(queries.length, 1);
-                assert.equal(queries[0].sql, 'select `integrations`.* from `integrations` where `integrations`.`slug` = ? limit ?');
-                assert.deepEqual(queries[0].bindings, ['ghost-internal-frontend', 1]);
-            });
+            const errors = require('@tryghost/errors');
+            await assert.rejects(
+                models.Integration.getApiKeyBySlug('ghost-scheduler'),
+                err => err instanceof errors.NotFoundError
+            );
         });
     });
 });

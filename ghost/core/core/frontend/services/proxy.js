@@ -2,15 +2,29 @@
 const settingsCache = require('../../shared/settings-cache');
 const config = require('../../shared/config');
 const settingsHelpers = require('../../server/services/settings-helpers');
+const internalKeys = require('../../server/services/internal-keys');
+const logging = require('@tryghost/logging');
 
 // Require from the handlebars framework
 const {SafeString} = require('./handlebars');
 
-let _dataService = {};
-
 module.exports = {
-    getFrontendKey: () => {
-        return _dataService.getFrontendKey();
+    /**
+     * Returns the Internal Frontend integration's Content API key for theme
+     * helpers (Portal, comments, {{content_api_key}}, {{ghost_head}}).
+     * Returns null on failure so theme rendering can degrade gracefully.
+     */
+    getFrontendKey: async () => {
+        try {
+            const key = await internalKeys.get('ghost-internal-frontend');
+            return key.secret;
+        } catch (err) {
+            logging.error({
+                event: {name: 'frontend.load-internal-key.error'},
+                err
+            }, 'Unable to find the internal frontend key');
+            return null;
+        }
     },
 
     /**
@@ -61,8 +75,4 @@ module.exports = {
     // URGH... Yuk (unhelpful comment :D)
     urlService: require('../../server/services/url'),
     urlUtils: require('../../shared/url-utils')
-};
-
-module.exports.init = ({dataService}) => {
-    _dataService = dataService;
 };

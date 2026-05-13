@@ -17,6 +17,8 @@ const ghost_head = require('../../../../core/frontend/helpers/ghost_head');
 const proxy = require('../../../../core/frontend/services/proxy');
 const assetHash = require('../../../../core/frontend/services/asset-hash');
 const {settingsCache, settingsHelpers} = proxy;
+const models = require('../../../../core/server/models');
+const internalKeys = require('../../../../core/server/services/internal-keys');
 
 /**
  * This test helper asserts that the helper response matches the stored snapshot. This helps us detect issues where we
@@ -45,7 +47,6 @@ describe('{{ghost_head}} helper', function () {
     let authors = [];
     let users = [];
 
-    let keyStub;
     let getStub;
     let routingRegistryGetRssUrlStub;
 
@@ -360,14 +361,9 @@ describe('{{ghost_head}} helper', function () {
         }));
     };
 
-    before(function () {
-        // @TODO: remove when visibility is refactored out of models
-
-        keyStub = sinon.stub().resolves('xyz');
-        const dataService = {
-            getFrontendKey: keyStub
-        };
-        proxy.init({dataService});
+    beforeEach(function () {
+        internalKeys.invalidateAll();
+        sinon.stub(models.Integration, 'getApiKeyBySlug').resolves({id: 'k', secret: 'xyz'});
     });
 
     beforeEach(function () {
