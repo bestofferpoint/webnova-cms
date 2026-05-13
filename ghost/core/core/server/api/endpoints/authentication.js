@@ -13,10 +13,40 @@ const apiSettings = require('./index').settings;
 const UsersService = require('../../services/users');
 const userService = new UsersService({dbBackup, models, auth, apiMail, apiSettings});
 const {deleteAllSessions} = require('../../services/auth/session');
+const internalKeys = require('../../services/internal-keys');
+const postScheduling = require('../../services/post-scheduling');
 
 const messages = {
     notTheBlogOwner: 'You are not the site owner.'
 };
+
+/**
+ * Audit-log helper for security-action endpoints. Records a top-level entry
+ * in the actions table attributed to the triggering user. Best-effort —
+ * failure to record must not break the user-visible action.
+ */
+async function recordSecurityAction({event, options, context}) {
+    const actorId = options && options.context && options.context.user;
+    if (!actorId) {
+        return;
+    }
+    try {
+        await models.Action.add({
+            event,
+            resource_type: 'security_action',
+            resource_id: null,
+            actor_type: 'user',
+            actor_id: actorId,
+            context: {action_name: event, ...context}
+        }, {autoRefresh: false});
+    } catch (err) {
+        logging.error({
+            event: {name: 'auth.security-action-audit.error'},
+            err,
+            action: event
+        }, 'Failed to record security action audit entry');
+    }
+}
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -224,15 +254,45 @@ const controller = {
         }
     },
 
-    resetAllPasswords: {
-        statusCode: 204,
+    /**
+     * Single-shot "blow up every credential" action. Rotates every api_keys
+     * secret, refreshes the in-process internal-keys cache, re-issues
+     * scheduling tokens for queued schedules, locks every user, sends them
+     * a password reset email, and destroys every active session.
+     */
+    resetAuth: {
+        statusCode: 200,
         headers: {
             cacheInvalidate: false
         },
         permissions: true,
         async query(frame) {
-            await userService.resetAllPasswords(frame.options);
+            // Snapshot the current scheduler key BEFORE rotation so we can
+            // reconstruct the URLs the adapter has queued in order to
+            // unschedule them; after rotation the previous secret is gone.
+            const previousSchedulerKey = await internalKeys.get('ghost-scheduler');
+
+            const {count: apiKeysRotated} = await models.Base.transaction(async (t) => {
+                return models.ApiKey.refreshAllSecrets(Object.assign({}, frame.options, {transacting: t}));
+            });
+
+            internalKeys.invalidateAll();
+
+            // Re-issue scheduling tokens with the new key. Already-queued
+            // schedules carry tokens signed by the previous secret; without
+            // this they would fail validation when the scheduler fires.
+            await postScheduling.rescheduleAll(previousSchedulerKey);
+
+            const {count: usersLocked} = await userService.resetAllPasswords(frame.options);
             await deleteAllSessions();
+
+            await recordSecurityAction({
+                event: 'reset_authentication',
+                options: frame.options,
+                context: {apiKeysRotated, usersLocked}
+            });
+
+            return {apiKeysRotated, usersLocked};
         }
     }
 };
