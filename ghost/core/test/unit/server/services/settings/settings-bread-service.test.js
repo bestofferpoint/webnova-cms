@@ -25,7 +25,7 @@ describe('UNIT > Settings BREAD Service:', function () {
                 settingsCache: {
                     get: sinon
                         .stub()
-                        .withArgs('version_notifications', {resolve: false})
+                        .withArgs('db_hash', {resolve: false})
                         .returns({
                             key: 'portal_button_signup_text',
                             value: 'Subscribe',
@@ -38,10 +38,10 @@ describe('UNIT > Settings BREAD Service:', function () {
                 labsService: {}
             });
 
-            const setting = await defaultSettingsManager.read('version_notifications');
+            const setting = await defaultSettingsManager.read('db_hash');
 
             assert.deepEqual(setting, {
-                version_notifications: {
+                db_hash: {
                     key: 'portal_button_signup_text',
                     value: 'Subscribe',
                     group: 'portal'
@@ -55,9 +55,9 @@ describe('UNIT > Settings BREAD Service:', function () {
                 settingsCache: {
                     get: sinon
                         .stub()
-                        .withArgs('version_notifications', {resolve: false})
+                        .withArgs('db_hash', {resolve: false})
                         .returns({
-                            key: 'version_notifications',
+                            key: 'db_hash',
                             value: '[\'4.0\']',
                             group: 'core'
                         })
@@ -68,12 +68,12 @@ describe('UNIT > Settings BREAD Service:', function () {
                 labsService: {}
             });
 
-            const setting = await defaultSettingsManager.read('version_notifications', {internal: true});
+            const setting = await defaultSettingsManager.read('db_hash', {internal: true});
 
             assert.deepEqual(setting, {
-                version_notifications: {
+                db_hash: {
                     group: 'core',
-                    key: 'version_notifications',
+                    key: 'db_hash',
                     value: '[\'4.0\']'
                 }
             });
@@ -85,9 +85,9 @@ describe('UNIT > Settings BREAD Service:', function () {
                 settingsCache: {
                     get: sinon
                         .stub()
-                        .withArgs('version_notifications', {resolve: false})
+                        .withArgs('db_hash', {resolve: false})
                         .returns({
-                            key: 'version_notifications',
+                            key: 'db_hash',
                             value: '[\'4.0\']',
                             group: 'core'
                         })
@@ -99,7 +99,7 @@ describe('UNIT > Settings BREAD Service:', function () {
             });
 
             try {
-                await defaultSettingsManager.read('version_notifications');
+                await defaultSettingsManager.read('db_hash');
                 throw ('above line should have thrown');
             } catch (error) {
                 assert.equal(error.errorType, 'NoPermissionError');
@@ -169,7 +169,7 @@ describe('UNIT > Settings BREAD Service:', function () {
                 settingsCache: {
                     get: sinon
                         .stub()
-                        .withArgs('version_notifications', {resolve: false})
+                        .withArgs('db_hash', {resolve: false})
                         .returns({
                             key: 'portal_button_signup_text',
                             value: 'Subscribe',
