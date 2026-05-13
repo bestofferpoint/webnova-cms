@@ -40,7 +40,15 @@ export function createAlertEmailReactor(
                     await sendPlaintext(deps, notification, email, siteUrl);
                 }
             } catch (err) {
-                logging.error(err);
+                logging.error(
+                    {
+                        event: {name: 'notifications.send-alert-email.error'},
+                        err,
+                        notificationId: notification.id,
+                        recipientEmail: email
+                    },
+                    'Failed to send notification alert email'
+                );
             }
         }
     };
