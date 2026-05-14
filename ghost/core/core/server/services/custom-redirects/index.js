@@ -2,7 +2,7 @@ const config = require('../../../shared/config');
 const urlUtils = require('../../../shared/url-utils');
 
 const DynamicRedirectManager = require('../lib/dynamic-redirect-manager');
-const {FileStore} = require('./file-store');
+const {makeStore} = require('./make-store');
 const {RedirectsService} = require('./redirects-service');
 const validation = require('./validation');
 
@@ -18,9 +18,7 @@ module.exports = {
     init() {
         redirectManager = makeRedirectManager();
 
-        const store = new FileStore({
-            basePath: config.getContentPath('data')
-        });
+        const store = makeStore(config);
 
         redirectsService = new RedirectsService({
             store,
