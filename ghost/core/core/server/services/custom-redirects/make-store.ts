@@ -27,7 +27,7 @@ interface ConfigLike {
 }
 
 export function makeStore(config: ConfigLike): RedirectsStore {
-    const active = (config.get('storage:redirects:active') as string | undefined) || 'file';
+    const active = (config.get('storage:redirects:active') as string | undefined) ?? 'file';
 
     switch (active) {
     case 'file':
